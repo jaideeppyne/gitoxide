@@ -1267,6 +1267,10 @@ fn worktrunk_input(key: KeyEvent, selected: usize, len: usize, page: usize) -> O
     }
 }
 
+fn worktrunk_owns_input(app: &App, picker_focused: bool, terminal_focused: bool) -> bool {
+    picker_focused && terminal_focused && app.worktrunk_history_root()
+}
+
 fn diagnostic_worktrunk_input(input: Option<WorktrunkInput>) -> Option<WorktrunkInput> {
     input.filter(|input| {
         matches!(
@@ -2650,7 +2654,7 @@ fn event_loop(
             urgent = true;
             continue;
         }
-        if picker.is_some() && *picker_focused && focused {
+        if picker.is_some() && worktrunk_owns_input(&app, *picker_focused, focused) {
             let input = match &terminal_event {
                 TerminalEvent::Key(key) => {
                     let picker = picker.as_ref().expect("picker presence was checked");
@@ -9145,6 +9149,22 @@ mod tests {
             ),
             None,
             "a repeated opener does not leak into the search query"
+        );
+    }
+
+    #[test]
+    fn history_modals_preempt_worktrunk_input() {
+        let mut app = App::new(1);
+        assert!(worktrunk_owns_input(&app, true, true));
+
+        app.arm_rebase_continuation();
+        assert!(
+            !worktrunk_owns_input(&app, true, true),
+            "a conflicted rebase receives Escape instead of the worktree picker quitting"
+        );
+        assert_eq!(
+            app_action(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE), &app),
+            Some(Action::Cancel)
         );
     }
 
